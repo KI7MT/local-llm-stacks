@@ -35,6 +35,35 @@ was right, so it became the default. The dense 123B model (Devstral 2) is an ord
 slower than the mixture-of-experts models of similar size, because every token reads all of its
 weights.
 
+## RTX PRO 6000 Blackwell: tuning a general assistant with the test set (2026-12-29)
+
+**Conditions.** NVIDIA's Qwen3.8-Flash-Next FP4 checkpoint on vLLM (0.1.dev21830, reasoning parser on), one
+request at a time, the lab's 60-question test set ([`eval/`](../eval/README.md)), a 16,384-token limit per answer.
+Scored by rule, not by another model. No knowledge base or tools attached, so questions that call for a cited
+source can only be answered from memory or declined.
+
+| Settings | radio | general | reasoning | instructions | honesty | **all** | 90th-pct time | slowest |
+|---|---|---|---|---|---|---|---|---|
+| model defaults (temperature 1.0), no system prompt | 21/22 | 15/15 | 12/12 | 6/6 | 3/5 | **57/60** | 29.5 s | 89 s |
+| temperature 0.6, with a system prompt asking for honesty and citations | 21/22 | 15/15 | 12/12 | 6/6 | 4/5 | **58/60** | 3.4 s | 15 s |
+
+What the numbers say:
+
+- **At temperature 1.0 the model's reasoning sometimes runs away.** In an earlier run of the same set, six answers
+  spent the whole 4,096-token budget thinking and returned nothing. At 0.6 (Qwen's recommendation for reasoning
+  mode) no answer came near the limit, and the slow end fell from 29.5 s to 3.4 s.
+- **The misses at 1.0 included an invented ITU-R recommendation**, described in confident detail; at 0.6, with a
+  prompt that says "if you can't verify it exists, say so", it declined instead.
+- **The one remaining miss needs a source:** a question about the Part 97 power limit, which the prompt tells the
+  model to answer only from attached rules. With the rules attached (as in the lab's chat front end) it cites them.
+- **A system prompt can cost more than any sampling setting.** An earlier, radio-only version of the assistant's
+  prompt ("answer only from the attached knowledge; never add numbers from memory") scored **39/60** on the same
+  set: it declined general questions (who painted the Mona Lisa) and simple memory facts (that doubling power is
+  about 3 dB). Rewriting it as a general assistant with radio depth, keeping the citation rules for rules and exam
+  questions only, recovered all of that.
+- **The model has one stubborn wrong fact:** it gives the WSPR-2 cycle as 5 or 10 minutes (it is 2). Sampling
+  doesn't fix a missing fact; a knowledge base or search does.
+
 ## RTX PRO 6000 Blackwell: 70B dense models (2026, earlier build)
 
 From the *Sovereign Infrastructure* paper (doi:10.5281/zenodo.21003263), llama.cpp, single request:
